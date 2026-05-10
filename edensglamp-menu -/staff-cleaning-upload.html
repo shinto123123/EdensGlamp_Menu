@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Staff Cleaning Photo Upload</title>
+
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background-color: #f4f4f4;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      height: 100vh;
+    }
+
+    .container {
+      background-color: white;
+      padding: 20px;
+      border-radius: 8px;
+      box-shadow: 0 0 10px rgba(0, 0, 0, 0.1);
+      max-width: 400px;
+      width: 100%;
+    }
+
+    h1 {
+      text-align: center;
+      color: #333;
+      margin-bottom: 20px;
+    }
+
+    form {
+      display: flex;
+      flex-direction: column;
+    }
+
+    label {
+      margin-bottom: 5px;
+      font-weight: bold;
+      color: #555;
+    }
+
+    input[type="file"] {
+      margin-bottom: 15px;
+      padding: 8px;
+      border: 1px solid #ddd;
+      border-radius: 4px;
+      background-color: #fafafa;
+    }
+
+    .preview {
+      margin-bottom: 15px;
+      text-align: center;
+    }
+
+    .preview img {
+      max-width: 100%;
+      max-height: 200px;
+      border: 1px solid #ddd;
+      border-radius: 4px;
+    }
+
+    button {
+      padding: 10px;
+      background-color: #4CAF50;
+      color: white;
+      border: none;
+      border-radius: 4px;
+      cursor: pointer;
+      font-size: 16px;
+    }
+
+    button:hover {
+      background-color: #45a049;
+    }
+
+    #message {
+      margin-top: 15px;
+      text-align: center;
+      font-weight: bold;
+    }
+  </style>
+</head>
+
+<body>
+  <div class="container">
+    <h1>Upload Photos After Cleaning</h1>
+
+    <form id="uploadForm">
+
+      <label for="cabin">Cabin Photo:</label>
+      <input type="file" id="cabin" accept="image/*" capture="environment" required>
+      <div class="preview" id="cabinPreview"></div>
+
+      <label for="room">Room Photo:</label>
+      <input type="file" id="room" accept="image/*" capture="environment" required>
+      <div class="preview" id="roomPreview"></div>
+
+      <label for="toilet">Toilet Photo:</label>
+      <input type="file" id="toilet" accept="image/*" capture="environment" required>
+      <div class="preview" id="toiletPreview"></div>
+
+      <label for="toiletries">Toiletries Photo:</label>
+      <input type="file" id="toiletries" accept="image/*" capture="environment" required>
+      <div class="preview" id="toiletriesPreview"></div>
+
+      <button type="submit">Upload Photos</button>
+    </form>
+
+    <div id="message"></div>
+  </div>
+
+  <!-- Firebase SDK -->
+  <script type="module">
+    import { initializeApp } from 'https://www.gstatic.com/firebasejs/9.22.0/firebase-app.js';
+    import { getStorage, ref, uploadBytes } from 'https://www.gstatic.com/firebasejs/9.22.0/firebase-storage.js';
+
+    // 🔴 Replace with your Firebase config
+    const firebaseConfig = {
+      apiKey: "AIzaSyDiRT9m2lyPVvbkcHYFimcMi1SSO6NWP-Y",
+  authDomain: "edensglamp.firebaseapp.com",
+  projectId: "edensglamp",
+  storageBucket: "edensglamp.firebasestorage.app",
+  messagingSenderId: "557659165650",
+  appId: "1:557659165650:web:0bb5592f855b18db99ee0b",
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const storage = getStorage(app);
+
+    // Preview functions
+    function previewImage(inputId, previewId) {
+      const input = document.getElementById(inputId);
+      const preview = document.getElementById(previewId);
+
+      input.addEventListener('change', function() {
+        const file = this.files[0];
+        if (file) {
+          const reader = new FileReader();
+          reader.onload = function(e) {
+            preview.innerHTML = `<img src="${e.target.result}" alt="Preview">`;
+          };
+          reader.readAsDataURL(file);
+        } else {
+          preview.innerHTML = '';
+        }
+      });
+    }
+
+    // Set up previews
+    previewImage('cabin', 'cabinPreview');
+    previewImage('room', 'roomPreview');
+    previewImage('toilet', 'toiletPreview');
+    previewImage('toiletries', 'toiletriesPreview');
+
+    document.getElementById('uploadForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+
+      const messageDiv = document.getElementById('message');
+
+      // Validate all files are selected
+      const cabinFile = document.getElementById('cabin').files[0];
+      const roomFile = document.getElementById('room').files[0];
+      const toiletFile = document.getElementById('toilet').files[0];
+      const toiletriesFile = document.getElementById('toiletries').files[0];
+
+      if (!cabinFile || !roomFile || !toiletFile || !toiletriesFile) {
+        messageDiv.textContent = "❌ Please select all four photos before uploading.";
+        messageDiv.style.color = "red";
+        return;
+      }
+
+      messageDiv.textContent = "Uploading...";
+      messageDiv.style.color = "black";
+
+      try {
+        // 📅 Create date folder
+        const date = new Date().toISOString().split('T')[0];
+        const timestamp = Date.now();
+
+        await Promise.all([
+          uploadFile(cabinFile, date, timestamp, 'cabin'),
+          uploadFile(roomFile, date, timestamp, 'room'),
+          uploadFile(toiletFile, date, timestamp, 'toilet'),
+          uploadFile(toiletriesFile, date, timestamp, 'toiletries')
+        ]);
+
+        messageDiv.textContent = "✅ Photos uploaded successfully!";
+        messageDiv.style.color = "green";
+
+        document.getElementById('uploadForm').reset();
+
+        // Clear previews after reset
+        document.getElementById('cabinPreview').innerHTML = '';
+        document.getElementById('roomPreview').innerHTML = '';
+        document.getElementById('toiletPreview').innerHTML = '';
+        document.getElementById('toiletriesPreview').innerHTML = '';
+
+      } catch (error) {
+        console.error(error);
+        messageDiv.textContent = "❌ Upload failed: " + error.message;
+        messageDiv.style.color = "red";
+      }
+    });
+
+    async function uploadFile(file, date, timestamp, type) {
+      const filePath = `cleaning_photos/${date}/${type}_${timestamp}.jpg`;
+      const storageRef = ref(storage, filePath);
+
+      await uploadBytes(storageRef, file);
+    }
+  </script>
+</body>
+</html>

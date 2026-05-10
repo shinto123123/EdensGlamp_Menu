@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>The Edens Glamp – Menu</title>
+
+  <!-- Firebase -->
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
+
+  <style>
+    /* ❗ CSS COMPLETELY UNCHANGED */
+    body {
+      background: #f8f4ec;
+      min-height: 100vh;
+      padding: 90px 20px 170px;
+      font-family: 'Montserrat', 'Segoe UI', sans-serif;
+      margin: 0;
+    }
+    .site-logo { position: absolute; top: 15px; left: 24px; }
+    .site-logo img { height: 140px; }
+    .menu-header { text-align: center; margin-bottom: 40px; }
+    .menu-header h1 { color: #c89d5c; font-size: 42px; margin-bottom: 6px; }
+    .menu-header p { color: #555; }
+    .category-tabs { display: flex; justify-content: center; gap: 12px; margin-bottom: 30px; }
+    .category-tabs button { border: 1px solid #c89d5c; background: transparent; color: #7a5a2b; padding: 8px 18px; border-radius: 20px; cursor: pointer; font-weight: 500; }
+    .category-tabs button.active { background: #c89d5c; color: #1e1c1c; }
+    .menu-grid { max-width: 1200px; margin: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 24px; }
+    .menu-card { background: #fff; border-radius: 18px; border: 1px solid rgba(200,157,92,0.25); padding: 20px; }
+    .category { font-size: 12px; color: #c89d5c; text-transform: uppercase; }
+    .menu-card h3 { margin: 6px 0; }
+    .price { font-weight: 600; color: #7a5a2b; margin-bottom: 12px; }
+    .btn-add { width: 100%; padding: 10px; border-radius: 20px; border: 1px solid #c89d5c; background: transparent; cursor: pointer; font-weight: 600; color: #7a5a2b; }
+    .order-bar { position: fixed; bottom: 0; left: 0; width: 100%; background: #1e1c1c; color: #fff; padding: 16px; z-index: 999; }
+    .order-bar-content { max-width: 1200px; margin: auto; display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+    .order-bar button { background: #c89d5c; border: none; padding: 12px 30px; border-radius: 24px; cursor: pointer; font-weight: 600; color: #1e1c1c; }
+    .modal-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,0.6); display: none; justify-content: center; align-items: center; z-index: 2000; }
+    .modal { background: #fff; border-radius: 18px; padding: 24px; width: 92%; max-width: 420px; }
+    .order-item { display: grid; grid-template-columns: 1fr 90px 80px; gap: 12px; margin-bottom: 10px; align-items: center; }
+    .total { margin-top: 14px; font-weight: 700; }
+    .modal-actions { display: flex; gap: 12px; margin-top: 20px; }
+    .modal-actions button { flex: 1; padding: 10px; border-radius: 20px; border: none; font-weight: 600; }
+    .btn-confirm { background: #c89d5c; }
+    .btn-cancel { background: #ddd; }
+  </style>
+</head>
+
+<body>
+
+<div class="site-logo">
+  <img src="edensglamp-logo.png" alt="The Edens Glamp Logo">
+</div>
+
+<div class="menu-header">
+  <h1>Our Menu</h1>
+  <p>Carefully crafted dishes for your perfect stay</p>
+</div>
+
+<div class="category-tabs" id="categories"></div>
+<div class="menu-grid" id="menu"></div>
+
+<div class="order-bar">
+  <div class="order-bar-content">
+    <span id="orderInfo">0 item(s) | ₹0</span>
+    <button onclick="openSummary()">Place Order</button>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="modal">
+  <div class="modal">
+    <h2>Customize Your Order</h2>
+    <p style="font-size:13px; color:#555; margin-bottom:12px;">
+  Please note: Orders are freshly prepared and will be served approximately <strong>45 minutes after confirmation</strong>.
+</p>
+
+    <div id="summaryItems"></div>
+    <div class="total" id="summaryTotal"></div>
+    <div class="modal-actions">
+      <button class="btn-confirm" onclick="confirmOrder()">Confirm Order</button>
+      <button class="btn-cancel" onclick="closeSummary()">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<script>
+firebase.initializeApp({
+  apiKey: "AIzaSyDiRT9m2lyPVvbkcHYFimcMi1SSO6NWP-Y",
+  authDomain: "edensglamp.firebaseapp.com",
+  projectId: "edensglamp"
+});
+
+const db = firebase.firestore();
+const WHATSAPP_NUMBER = "916282664307";
+
+const categories = ["Breakfast", "Lunch and Dinner"];
+let activeCategory = "Breakfast";
+
+let foods = [];
+let order = [];
+
+const catDiv = document.getElementById("categories");
+categories.forEach(cat => {
+  const btn = document.createElement("button");
+  btn.textContent = cat;
+  if (cat === activeCategory) btn.classList.add("active");
+
+  btn.onclick = () => {
+    activeCategory = cat;
+    document.querySelectorAll(".category-tabs button").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    renderMenu();
+  };
+
+  catDiv.appendChild(btn);
+});
+
+db.collection("food_menu").get().then(snapshot => {
+  snapshot.forEach(doc => foods.push({ id: doc.id, ...doc.data() }));
+  renderMenu();
+});
+
+function renderMenu() {
+  const menu = document.getElementById("menu");
+  menu.innerHTML = "";
+
+  const filteredFoods = foods.filter(f => {
+    if (activeCategory === "Breakfast") return f.category === "Breakfast";
+    return f.category === "Lunch";
+  });
+
+  filteredFoods.forEach(addCard);
+}
+
+function addCard(food) {
+  document.getElementById("menu").innerHTML += `
+    <div class="menu-card">
+      <h3>${food.name}</h3>
+      <div class="price">₹${food.price}</div>
+      <button class="btn-add" onclick="addToOrder('${food.id}')">Add to Order</button>
+    </div>
+  `;
+}
+
+function addToOrder(id) {
+  const item = foods.find(f => f.id === id);
+  const existing = order.find(o => o.id === id);
+  existing ? existing.qty++ : order.push({ ...item, qty: 1 });
+  updateOrderBar();
+}
+
+function updateOrderBar() {
+  const total = order.reduce((s, i) => s + i.price * i.qty, 0);
+  document.getElementById("orderInfo").textContent = `${order.length} item(s) | ₹${total}`;
+}
+
+function openSummary() {
+  if (!order.length) return alert("No items in order");
+  document.getElementById("modal").style.display = "flex";
+  renderSummary();
+}
+
+function closeSummary() {
+  document.getElementById("modal").style.display = "none";
+}
+
+function renderSummary() {
+  const list = document.getElementById("summaryItems");
+  list.innerHTML = "";
+  let total = 0;
+
+  order.forEach((item, index) => {
+    total += item.price * item.qty;
+
+    list.innerHTML += `
+      <div class="order-item">
+        <span>${item.name}</span>
+        <div style="display:flex;align-items:center;gap:6px;">
+          <button onclick="changeQty(${index}, -1)">−</button>
+          <strong>${item.qty}</strong>
+          <button onclick="changeQty(${index}, 1)">+</button>
+        </div>
+        <span>₹${item.price * item.qty}</span>
+      </div>
+    `;
+  });
+
+  document.getElementById("summaryTotal").textContent = `Total: ₹${total}`;
+}
+
+function changeQty(index, change) {
+  order[index].qty += change;
+  if (order[index].qty <= 0) order.splice(index, 1);
+  updateOrderBar();
+  order.length ? renderSummary() : closeSummary();
+}
+
+function confirmOrder() {
+  let total = 0;
+  let msg = "Hello, I would like to place a food order.%0A%0A";
+
+  const items = order.map(i => {
+    total += i.price * i.qty;
+    msg += `• ${i.name} × ${i.qty} – ₹${i.price * i.qty}%0A`;
+    return { name: i.name, qty: i.qty, price: i.price };
+  });
+
+  msg += `%0A*Total Amount:* ₹${total}`;
+
+  db.collection("order_history").add({
+    items,
+    total,
+    createdAt: firebase.firestore.FieldValue.serverTimestamp(),
+    status: "placed"
+  });
+
+  window.open(`https://wa.me/${WHATSAPP_NUMBER}?text=${msg}`, "_blank");
+
+  order = [];
+  updateOrderBar();
+  closeSummary();
+}
+</script>
+
+</body>
+</html>
